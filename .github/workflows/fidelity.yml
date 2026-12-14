@@ -33,7 +33,7 @@ jobs:
     outputs:
       names: ${{ steps.pick.outputs.names }}
     steps:
-      - uses: useblacksmith/checkout@v1 # v7.0.1
+      - uses: useblacksmith/checkout@75c49b6ed30ce59336e9252425796cfcfac155f8 # v1.8.3
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
@@ -68,7 +68,7 @@ jobs:
       matrix:
         source: ${{ fromJSON(needs.sources.outputs.names) }}
     steps:
-      - uses: useblacksmith/checkout@v1 # v7.0.1
+      - uses: useblacksmith/checkout@75c49b6ed30ce59336e9252425796cfcfac155f8 # v1.8.3
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
@@ -82,9 +82,10 @@ jobs:
         env:
           FIREFLIES_API_KEY: ${{ secrets.FIREFLIES_API_KEY }}
           LINEAR_API_KEY: ${{ secrets.LINEAR_API_KEY }}
+          MATRIX_SOURCE: ${{ matrix.source }}
         run: |
           set +e
-          backlot diff --source ${{ matrix.source }} 2>&1 | tee report.txt
+          backlot diff --source "${MATRIX_SOURCE}" 2>&1 | tee report.txt
           echo "status=${PIPESTATUS[0]}" >> "$GITHUB_OUTPUT"
 
       # The newest @linear/sdk, which the Linear example's pin reaches only once someone moves it.
@@ -129,8 +130,10 @@ jobs:
       - name: Report an unreadable vendor contract
         if: steps.diff.outputs.status == '2'
         run: |
-          echo "::warning::${{ matrix.source }}'s contract could not be read; no comparison ran."
+          echo "::warning::${MATRIX_SOURCE}'s contract could not be read; no comparison ran."
           cat report.txt
+        env:
+          MATRIX_SOURCE: ${{ matrix.source }}
 
       # Exit 3 is a credential nobody set, or a baseline file the command cannot use. Red, because
       # either is this repository's misconfiguration: warned about and left green, the two sources
