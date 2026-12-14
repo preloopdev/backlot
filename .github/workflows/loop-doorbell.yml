@@ -11,13 +11,12 @@
 # A `/decision` is the doorbell's wherever it is posted; a review comment or a failing check on
 # one of the loop's pull requests is the platform's auto-fix's, which wakes the session that
 # opened the pull request. The two do not overlap: a woken session leaves a `/decision` alone, and
-# a comment by the loop's own account never rings.
+# acknowledgements here run as github-actions, never as the loop's account.
 #
 # The maintainer hears back at once: 👀 on the issue or the comment when the run is requested,
-# 😕 and a comment when it could not be, and a labelled issue is assigned to the loop's account.
-# Each of those is tried as the loop's own account first and as github-actions when that token
-# is missing or refused, so a token that lapsed or lacks a permission costs the maintainer the
-# name on the reaction, never the reaction. The run adds 🚀 itself when it starts on the item.
+# 😕 and a comment when it could not be. Acknowledgements run as github-actions; the `agent`
+# label is the claim, since no bot user token is stored for this workflow. The run adds 🚀
+# itself when it starts on the item.
 #
 # Run by hand, the doorbell can send the run to a branch of the loop's own files: the routine
 # checks the branch out before it runs the skill, so a change to the skill, the reviewers or this
@@ -69,12 +68,10 @@ jobs:
         env:
           URL: ${{ secrets.LOOP_FIRE_URL }}
           TOKEN: ${{ secrets.LOOP_FIRE_TOKEN }}
-          BOT_TOKEN: ${{ secrets.BREKKYBOT_TOKEN }}
           ACTIONS_TOKEN: ${{ github.token }}
           EVENT: ${{ github.event_name }}
           REPO: ${{ github.repository }}
           ISSUE: ${{ inputs.issue || github.event.issue.number || github.event.pull_request.number }}
-          COMMENT_AUTHOR: ${{ github.event.comment.user.login }}
           BRANCH: ${{ inputs.branch }}
           MODE: ${{ inputs.mode }}
           # Where the acknowledgement lands: the issue for a label or a dispatch, the comment for
@@ -84,10 +81,9 @@ jobs:
              || github.event_name == 'issue_comment' && format('issues/comments/{0}/reactions', github.event.comment.id)
              || format('pulls/comments/{0}/reactions', github.event.comment.id) }}
         run: |
-          # Runs a gh command as the loop's account, and as github-actions when that fails.
+          # Acknowledgements run as github-actions. The loop's own bot token was dropped: it was
+          # not stored anywhere, and this run already fell back to this identity when it was absent.
           as_loop() {
-            if [ -n "$BOT_TOKEN" ] && GH_TOKEN="$BOT_TOKEN" "$@" 2>bot.err; then return 0; fi
-            [ -n "$BOT_TOKEN" ] && echo "::warning::the loop's token could not: $(head -c 200 bot.err); using github-actions"
             GH_TOKEN="$ACTIONS_TOKEN" "$@" || true
           }
           react() { as_loop gh api -X POST "repos/$REPO/$REACT_TO" -f content="$1" --silent; }
@@ -96,16 +92,6 @@ jobs:
           if [ -z "$URL" ] || [ -z "$TOKEN" ]; then
             echo "::notice::LOOP_FIRE_URL / LOOP_FIRE_TOKEN are not set; nothing to ring."
             exit 0
-          fi
-          # The loop's own account is an organisation member, so its replies pass the gate above;
-          # a reply of its own that happens to open with `/decision` must not ring it. The account
-          # is whoever the token is, so no login is written down here.
-          if [ -n "$COMMENT_AUTHOR" ] && [ -n "$BOT_TOKEN" ]; then
-            loop_login=$(GH_TOKEN="$BOT_TOKEN" gh api user --jq .login 2>/dev/null || true)
-            if [ -n "$loop_login" ] && [ "$COMMENT_AUTHOR" = "$loop_login" ]; then
-              echo "::notice::comment by the loop's own account ($loop_login); nothing to ring."
-              exit 0
-            fi
           fi
           # A branch is a maintainer's dispatch and nothing else, and it has to be the head of an
           # open pull request: the payload is an instruction to run that branch's files.
@@ -123,12 +109,6 @@ jobs:
             text="$text mode: rehearsal"
           fi
           react eyes
-          # A labelled issue is the loop's from this moment. `@me` is whoever the token is, so
-          # this is only done under the loop's own token; the run assigns itself when it claims.
-          if [ "$EVENT" = issues ] && [ -n "$BOT_TOKEN" ]; then
-            GH_TOKEN="$BOT_TOKEN" gh issue edit "$ISSUE" --repo "$REPO" --add-assignee @me >/dev/null \
-              || echo "::warning::the loop's token could not assign #$ISSUE"
-          fi
           echo "payload: $text"
           status=$(curl -sS -o response.json -w '%{http_code}' -X POST "$URL" \
             -H "Authorization: Bearer $TOKEN" \
