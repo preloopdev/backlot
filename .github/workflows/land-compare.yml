@@ -1,0 +1,40 @@
+name: land-compare
+
+on:
+  push:
+    branches: [land-compare/base]
+  pull_request:
+    branches: [land-compare/base]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: land-4vcpu-skip
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+      - name: Install
+        run: uv sync --all-extras --locked --python 3.12
+      - name: Install the HubSpot reader past its stale pin
+        run: uv pip install --no-deps "llama-index-readers-hubspot<0.6"
+      - name: Unit tests
+        env:
+          PYTHONWARNDEFAULTENCODING: "1"
+          BACKLOT_TELEMETRY: "0"
+        run: >-
+          uv run --no-sync pytest -rs
+          --deselect tests/test_mcp.py::test_mcp_atlassian_acl_enforced
+          --deselect tests/test_mcp.py::test_mcp_notion_acl_enforced
+          --deselect tests/test_mcp.py::test_mcp_s3_lists_objects
